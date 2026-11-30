@@ -365,68 +365,122 @@ void grid_mark_walls(Grid *grid, const WallList *walls) {
     }
 }
 
-// TODO 9: free blocked, then NULL it.
 void grid_free(Grid *grid) {
     free(grid->blocked);
     grid->blocked = NULL;
 }
 
 
-// TODO 10: |x1 - x2| + |y1 - y2|
 int manhattan(int x1, int y1, int x2, int y2) {
-    return 0;
+    int dx = x1 - x2;
+    int dy = y1 - y2;
+    if (dx < 0) {
+        dx = -dx;
+    }
+    if (dy < 0) {
+        dy = -dy;
+    }
+    return dx + dy;
 }
 
 
-// Runs the search and prints one time-step block per iteration.
-// Returns the goal Node on success (still owned by closed_list, so do NOT
-// free it here), or NULL if the search failed.
+
 Node *run_search(const Grid *grid, MinHeap *open_list, ClosedList *closed_list,
                  int start_x, int start_y, int end_x, int end_y) {
 
-    // TODO 11: create the start node -- g = 0, h = manhattan(start, end),
-    //          parent = NULL -- and heap_insert it.
+           int dxs[4] = {-1, 1, 0,  0};
+           int dys[4] = { 0, 0, 1, -1};
+       
+           Node *start = create_node(start_x, start_y, 0,
+                                     manhattan(start_x, start_y, end_x, end_y), NULL);
+           if (start == NULL) {
+               return NULL;
+           }
+           heap_insert(open_list, start);
+       
+           while (!heap_is_empty(open_list)) {
+               Node *current = heap_extract_min(open_list);
+               closed_list_add(closed_list, current);
+               printf("(%d, %d)\n", current->x, current->y);
+       
+               if (current->x == end_x && current->y == end_y) {
+                   printf("G\n");
+                   return current;
+               }
+       
+               for (int i = 0; i < 4; i++) {
+                   int nx = current->x + dxs[i];
+                   int ny = current->y + dys[i];
+       
+                   if (!grid_in_bounds(grid, nx, ny)) {
+                       continue;
+                   }
+                   if (grid_is_blocked(grid, nx, ny)) {
+                       continue;
+                   }
+                   if (closed_list_contains(closed_list, nx, ny)) {
+                       continue;
+                   }
+       
+                   int tentative_g = current->g + 1;
+                   int idx = heap_find(open_list, nx, ny);
+       
+                   if (idx >= 0) {
+                       Node *existing = open_list->data[idx];
+                       if (tentative_g < existing->g) {
+                           existing->parent = current;
+                           heap_decrease_key(open_list, idx, tentative_g, existing->h);
+                       }
+                   } else {
+                       Node *neighbour = create_node(nx, ny, tentative_g,
+                                                     manhattan(nx, ny, end_x, end_y),
+                                                     current);
+                       if (neighbour != NULL) {
+                           heap_insert(open_list, neighbour);
+                       }
+                   }
+               }
+       
+               if (heap_is_empty(open_list)) {
+                   printf("F\n");
+                   return NULL;
+               }
+               printf("P\n");
+           }
+       
+           return NULL;
+       }
 
-    // TODO 12: loop while the open list is not empty:
-    //
-    //   a. heap_extract_min
-    //   b. closed_list_add it, and printf("(%d, %d)\n", ...)
-    //   c. if it is the goal: printf("G\n") and return it
-    //   d. otherwise expand neighbours in this exact order --
-    //        left (x-1, y), right (x+1, y), top (x, y+1), bottom (x, y-1)
-    //      and for each one:
-    //        - skip it if not grid_in_bounds, or grid_is_blocked,
-    //          or closed_list_contains
-    //        - tentative_g = current->g + 1
-    //        - idx = heap_find(open_list, nx, ny)
-    //            if idx >= 0 and tentative_g < that node's g:
-    //                heap_decrease_key(open_list, idx, tentative_g, its h)
-    //                AND set that node's parent to current
-    //                (decrease_key does not touch parent -- check it)
-    //            if idx < 0:
-    //                create_node(nx, ny, tentative_g, h, current)
-    //                then heap_insert it
-    //      Only call create_node once every skip-check above has passed.
-    //      A node you malloc and then discard is a leak with no warning.
-    //   e. after expanding: if heap_is_empty, printf("F\n") and stop;
-    //      otherwise printf("P\n") and continue the loop.
-
-    return NULL;
-}
 
 
-// ===========================================================================
-//  STAGE 4 - Path output
-// ===========================================================================
 
-// TODO 13: walk goal->parent to count the path length. malloc an array of
-//          that many Node* . Walk the chain again filling the array from
-//          the back, so index 0 ends up holding the start node. Then
-//          printf("Path:\n") and print the coordinates space-separated.
-//          Free the array. Do NOT free the nodes -- closed_list owns them.
 void print_path(Node *goal) {
-
-}
+        int length = 0;
+        for (Node *n = goal; n != NULL; n = n->parent) {
+            length++;
+        }
+    
+        Node **path = malloc(length * sizeof(*path));
+        if (path == NULL) {
+            return;
+        }
+    
+        int i = length - 1;
+        for (Node *n = goal; n != NULL; n = n->parent) {
+            path[i] = n;
+            i--;
+        }
+    
+        printf("Path:\n");
+        for (int j = 0; j < length; j++) {
+            if (j > 0) {
+                printf(" ");
+            }
+            printf("(%d, %d)", path[j]->x, path[j]->y);
+        }
+    
+        free(path);
+    }
 
 int min_int(int a, int b) {
     if (a < b) {
@@ -497,16 +551,29 @@ int main(void) {
     printf("SW Corner:\n(%d, %d), %d, %d\n", min_x, min_y, width, height);
     printf("Start Search:\n");  
 
-    // TODO 16: grid_init, then grid_mark_walls.
+    Grid grid;
+    if (!grid_init(&grid, min_x, min_y, width, height)) {
+        wall_list_free(&walls);
+        return 1;
+    }
+    grid_mark_walls(&grid, &walls);
 
-    // TODO 17: heap_init, closed_list_init, then run_search.
+    MinHeap open_list;
+    ClosedList closed_list;
+    heap_init(&open_list);
+    closed_list_init(&closed_list);
 
-    // TODO 18: if run_search returned non-NULL, print_path on it.
-    //          Must happen BEFORE anything frees the nodes.
+    Node *goal = run_search(&grid, &open_list, &closed_list,
+                            start_x, start_y, end_x, end_y);
 
-    // TODO 19: cleanup -- heap_free, closed_list_free, grid_free,
-    //          wall_list_free. Every malloc in this program has exactly
-    //          one matching free.
+    if (goal != NULL) {
+        print_path(goal);
+    }
+
+    heap_free(&open_list);
+    closed_list_free(&closed_list);
+    grid_free(&grid);
+    wall_list_free(&walls);
 
     return 0;
 }
