@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include <string.h>
 
-#define MAX_NODES 100
+#define INITIAL_CAPACITY 16
 #define MAX_LINE  256
 
 
@@ -55,18 +55,13 @@ bool closed_list_contains(const ClosedList *list, int x, int y);
 void closed_list_free(ClosedList *list);
 
 
-static Node node_pool[MAX_NODES];
-static int node_pool_used = 0;
-
-static Node *heap_storage[MAX_NODES];
-static Node *closed_storage[MAX_NODES];
 
 
 Node *create_node(int x, int y, int g, int h, Node *parent) {
-    if (node_pool_used >= MAX_NODES) {
+    Node *node = malloc(sizeof(Node));
+    if (node == NULL) {
         return NULL;
     }
-    Node *node = &node_pool[node_pool_used++];
     node->x = x;
     node->y = y;
     node->g = g;
@@ -77,32 +72,64 @@ Node *create_node(int x, int y, int g, int h, Node *parent) {
 }
 
 void heap_init(MinHeap *heap) {
-    heap->data = heap_storage;
+    heap->data = malloc(INITIAL_CAPACITY * sizeof(*heap->data));
     heap->size = 0;
-    heap->capacity = MAX_NODES;
+    if (heap->data == NULL) {
+        heap->capacity = 0;
+        return;
+    }
+    heap->capacity = INITIAL_CAPACITY;
 }
 
 void closed_list_init(ClosedList *list) {
-    list->data = closed_storage;
+    list->data = malloc(INITIAL_CAPACITY * sizeof(*list->data));
     list->size = 0;
-    list->capacity = MAX_NODES;
+    if (list->data == NULL) {
+        list->capacity = 0;
+        return;
+    }
+    list->capacity = INITIAL_CAPACITY;
 }
 
 void heap_free(MinHeap *heap) {
-   
+    for (int i = 0; i < heap->size; i++) {
+        free(heap->data[i]);
+    }
+    free(heap->data);
+    heap->data = NULL;
     heap->size = 0;
+    heap->capacity = 0;
 }
 
 void closed_list_free(ClosedList *list) {
-    
+    for (int i = 0; i < list->size; i++) {
+        free(list->data[i]);
+    }
+    free(list->data);
+    list->data = NULL;
     list->size = 0;
+    list->capacity = 0;
 }
 
 
 
 void closed_list_add(ClosedList *list, Node *node) {
-    if (node == NULL || list->size >= list->capacity) {
+    if (node == NULL) {
         return;
+    }
+    if (list->size == list->capacity) {
+        int new_capacity;
+        if (list->capacity == 0) {
+            new_capacity = INITIAL_CAPACITY;
+        } else {
+            new_capacity = list->capacity * 2;
+        }
+        Node **tmp = realloc(list->data, new_capacity * sizeof(*list->data));
+        if (tmp == NULL) {
+            return;
+        }
+        list->data = tmp;
+        list->capacity = new_capacity;
     }
     list->data[list->size] = node;
     list->size = list->size + 1;
@@ -148,8 +175,22 @@ void heapify_up(MinHeap *heap, int index) {
 }
 
 void heap_insert(MinHeap *heap, Node *node) {
-    if (node == NULL || heap->size >= heap->capacity) {
+    if (node == NULL) {
         return;
+    }
+    if (heap->size == heap->capacity) {
+        int new_capacity;
+        if (heap->capacity == 0) {
+            new_capacity = INITIAL_CAPACITY;
+        } else {
+            new_capacity = heap->capacity * 2;
+        }
+        Node **tmp = realloc(heap->data, new_capacity * sizeof(*heap->data));
+        if (tmp == NULL) {
+            return;
+        }
+        heap->data = tmp;
+        heap->capacity = new_capacity;
     }
     heap->data[heap->size] = node;
     heap->size++;

@@ -1,0 +1,5 @@
+assg
+assg_ms
+*.dSYM/
+Testcases/**/*-student.txt
+.DS_Store
